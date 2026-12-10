@@ -4,12 +4,18 @@ import { appState } from "../state/store";
 
 /** Aliases mapping short names to full model identifiers. */
 export const MODEL_ALIASES: Record<string, string> = {
-  opus: "claude-opus-4-6",
-  sonnet: "claude-sonnet-4-5",
-  haiku: "claude-haiku-4-5",
-  "sonnet-4": "claude-sonnet-4-5",
+  opus: "claude-opus-5-5",
+  sonnet: "claude-sonnet-5-5",
+  haiku: "claude-haiku-5-5",
+  fable: "claude-fable-5-2",
+  "opus-4": "claude-opus-4-8",
+  "sonnet-4": "claude-sonnet-4-6",
   "haiku-4": "claude-haiku-4-5",
-  "opus-4": "claude-opus-4-6",
+  // Claude Code CLI backend: uses the account `claude` is signed in with
+  "cc-opus": "claude-code:claude-opus-5-5",
+  "cc-sonnet": "claude-code:claude-sonnet-5-5",
+  "cc-haiku": "claude-code:claude-haiku-5-5",
+  "cc-fable": "claude-code:claude-fable-5-2",
   gpt5: "gpt-5.2",
   "gpt-5": "gpt-5.2",
   gpt4o: "gpt-4o",
@@ -28,6 +34,7 @@ export const MODEL_ALIASES: Record<string, string> = {
 
 /** Infer provider from a model name, matching builder.rs patterns. */
 export function inferProvider(model: string): string | null {
+  if (model.startsWith("claude-code:")) return "claude-code";
   if (model.includes("/")) return "openrouter";
   if (/^claude/i.test(model)) return "anthropic";
   if (/^(llama.*cerebras|qwen-3|gpt-oss|zai-glm)/i.test(model)) return "cerebras";

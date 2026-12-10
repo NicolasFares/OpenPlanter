@@ -35,9 +35,24 @@ impl AnthropicModel {
         }
     }
 
-    fn is_opus_46(&self) -> bool {
-        let lower = self.model.to_lowercase();
-        lower.contains("opus-4-6") || lower.contains("opus-4.6")
+    /// Claude 4.6 and later (incl. 5.x, Fable, Mythos): adaptive thinking + `effort`,
+    /// no `budget_tokens`, no sampling parameters (both return a 400 on most of them).
+    fn is_adaptive_model(&self) -> bool {
+        let lower = self.model.to_lowercase().replace('.', "-");
+        if lower.contains("fable") || lower.contains("mythos") {
+            return true;
+        }
+        // claude-<family>-<major>[-<minor>]
+        let rest = ["opus-", "sonnet-", "haiku-"]
+            .iter()
+            .find_map(|f| lower.find(f).map(|i| &lower[i + f.len()..]));
+        let Some(rest) = rest else { return false };
+        let mut parts = rest.split('-').map(|p| p.parse::<u32>().ok());
+        match (parts.next().flatten(), parts.next().flatten()) {
+            (Some(major), _) if major >= 5 => true,
+            (Some(4), Some(minor)) => (6..100).contains(&minor),
+            _ => false,
+        }
     }
 
     /// Extract the system prompt from messages (Anthropic uses a top-level `system` field).
@@ -130,7 +145,7 @@ impl AnthropicModel {
             .as_deref()
             .map(|e| e.trim().to_lowercase())
             .unwrap_or_default();
-        let use_thinking = matches!(effort.as_str(), "low" | "medium" | "high");
+        let use_thinking = matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh" | "max");
 
         let mut payload = serde_json::json!({
             "model": self.model,
@@ -147,27 +162,28 @@ impl AnthropicModel {
             payload["tools"] = serde_json::Value::Array(tools.to_vec());
         }
 
-        if use_thinking {
-            if self.is_opus_46() {
+        if self.is_adaptive_model() {
+            // Omitting `thinking` runs adaptive on 5.x and no thinking on 4.6-4.8.
+            if use_thinking {
                 payload["thinking"] = serde_json::json!({"type": "adaptive"});
                 payload["output_config"] = serde_json::json!({"effort": effort});
-            } else {
-                let budget: u64 = match effort.as_str() {
-                    "low" => 1024,
-                    "medium" => 4096,
-                    _ => 8192,
-                };
-                let max_tokens = if self.max_tokens <= budget {
-                    budget + 8192
-                } else {
-                    self.max_tokens
-                };
-                payload["max_tokens"] = serde_json::json!(max_tokens);
-                payload["thinking"] = serde_json::json!({
-                    "type": "enabled",
-                    "budget_tokens": budget,
-                });
             }
+        } else if use_thinking {
+            let budget: u64 = match effort.as_str() {
+                "low" => 1024,
+                "medium" => 4096,
+                _ => 8192,
+            };
+            let max_tokens = if self.max_tokens <= budget {
+                budget + 8192
+            } else {
+                self.max_tokens
+            };
+            payload["max_tokens"] = serde_json::json!(max_tokens);
+            payload["thinking"] = serde_json::json!({
+                "type": "enabled",
+                "budget_tokens": budget,
+            });
             // Thinking is incompatible with temperature
         } else {
             payload["temperature"] = serde_json::json!(0.0);
@@ -430,13 +446,28 @@ mod tests {
         )
     }
 
-    // ── is_opus_46 ──
+    // ── is_adaptive_model ──
 
     #[test]
-    fn test_is_opus_46() {
-        assert!(make_model("claude-opus-4-6", None).is_opus_46());
-        assert!(make_model("claude-opus-4.6-20250610", None).is_opus_46());
-        assert!(!make_model("claude-sonnet-4-5", None).is_opus_46());
+    fn test_is_adaptive_model() {
+        for m in ["claude-opus-4-6", "claude-opus-4.6-20250610", "claude-sonnet-4-6", "claude-opus-4-8",
+                  "claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-fable-5-2"] {
+            assert!(make_model(m, None).is_adaptive_model(), "{m}");
+        }
+        for m in ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1", "claude-3-7-sonnet"] {
+            assert!(!make_model(m, None).is_adaptive_model(), "{m}");
+        }
+    }
+
+    #[test]
+    fn test_payload_new_model_never_sends_temperature() {
+        let msgs = vec![Message::User { content: "Hi".to_string() }];
+        let plain = make_model("claude-opus-5-5", None).build_payload(&msgs, &[]);
+        assert!(plain.get("temperature").is_none());
+        assert!(plain.get("thinking").is_none());
+        let max = make_model("claude-opus-5-5", Some("max")).build_payload(&msgs, &[]);
+        assert_eq!(max["thinking"]["type"], "adaptive");
+        assert_eq!(max["output_config"]["effort"], "max");
     }
 
     // ── extract_system ──

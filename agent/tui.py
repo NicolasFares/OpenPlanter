@@ -110,12 +110,16 @@ HELP_LINES: list[str] = [
 ]
 
 MODEL_ALIASES: dict[str, str] = {
-    "opus": "claude-opus-4-6",
+    "opus": "claude-opus-5-5",
+    "opus5.5": "claude-opus-5-5",
     "opus4.6": "claude-opus-4-6",
-    "sonnet": "claude-sonnet-4-5-20250929",
+    "sonnet": "claude-sonnet-5-5",
+    "sonnet5.5": "claude-sonnet-5-5",
     "sonnet4.5": "claude-sonnet-4-5-20250929",
-    "haiku": "claude-haiku-4-5-20251001",
+    "haiku": "claude-haiku-5-5",
+    "haiku5.5": "claude-haiku-5-5",
     "haiku4.5": "claude-haiku-4-5-20251001",
+    "fable": "claude-fable-5-2",
     "gpt5": "gpt-5.2",
     "gpt5.2": "gpt-5.2",
     "gpt4": "gpt-4.1",

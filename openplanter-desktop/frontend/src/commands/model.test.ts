@@ -14,6 +14,10 @@ describe("inferProvider", () => {
     expect(inferProvider("claude-opus-4-6")).toBe("anthropic");
   });
 
+  it("claude-code: prefix returns claude-code", () => {
+    expect(inferProvider("claude-code:claude-opus-5-5")).toBe("claude-code");
+  });
+
   it("gpt returns openai", () => {
     expect(inferProvider("gpt-5.2")).toBe("openai");
   });
@@ -52,7 +56,7 @@ describe("MODEL_ALIASES", () => {
   });
 
   it("opus alias", () => {
-    expect(MODEL_ALIASES["opus"]).toBe("claude-opus-4-6");
+    expect(MODEL_ALIASES["opus"]).toBe("claude-opus-5-5");
   });
 
   it("gpt5 alias", () => {

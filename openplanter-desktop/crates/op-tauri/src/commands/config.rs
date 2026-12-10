@@ -71,9 +71,16 @@ fn known_models_for_provider(provider: &str) -> Vec<ModelInfo> {
             ("o4-mini", "o4-mini"),
         ],
         "anthropic" => vec![
-            ("claude-opus-4-6", "Claude Opus 4.6"),
-            ("claude-sonnet-4-5", "Claude Sonnet 4.5"),
-            ("claude-haiku-4-5", "Claude Haiku 4.5"),
+            ("claude-opus-5-5", "Claude Opus 5.5"),
+            ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+            ("claude-haiku-5-5", "Claude Haiku 5.5"),
+            ("claude-fable-5-2", "Claude Fable 5.2"),
+        ],
+        "claude-code" => vec![
+            ("claude-code:claude-opus-5-5", "Claude Opus 5.5 (Claude Code)"),
+            ("claude-code:claude-sonnet-5-5", "Claude Sonnet 5.5 (Claude Code)"),
+            ("claude-code:claude-haiku-5-5", "Claude Haiku 5.5 (Claude Code)"),
+            ("claude-code:claude-fable-5-2", "Claude Fable 5.2 (Claude Code)"),
         ],
         "openrouter" => vec![
             ("anthropic/claude-sonnet-4-5", "Claude Sonnet 4.5 (OR)"),
@@ -113,7 +120,7 @@ pub async fn list_models(
 ) -> Result<Vec<ModelInfo>, String> {
     if provider == "all" {
         let mut all = Vec::new();
-        for p in &["openai", "anthropic", "openrouter", "cerebras", "ollama"] {
+        for p in &["openai", "anthropic", "claude-code", "openrouter", "cerebras", "ollama"] {
             all.extend(known_models_for_provider(p));
         }
         Ok(all)
@@ -171,6 +178,11 @@ pub async fn get_credentials_status(
         cfg.cerebras_api_key.is_some() || env_creds.cerebras_api_key.is_some(),
     );
     status.insert("ollama".to_string(), true); // Ollama never needs a key
+    // Claude Code signs in on its own; we can only check it is installed.
+    status.insert(
+        "claude-code".to_string(),
+        op_core::model::claude_code::find_claude_binary().is_some(),
+    );
     status.insert(
         "exa".to_string(),
         cfg.exa_api_key.is_some() || env_creds.exa_api_key.is_some(),
@@ -224,7 +236,7 @@ mod tests {
     #[test]
     fn test_all_providers_model_ids_unique() {
         let mut all_ids = HashSet::new();
-        for p in &["openai", "anthropic", "openrouter", "cerebras", "ollama"] {
+        for p in &["openai", "anthropic", "claude-code", "openrouter", "cerebras", "ollama"] {
             for m in known_models_for_provider(p) {
                 assert!(
                     all_ids.insert(m.id.clone()),
@@ -237,7 +249,7 @@ mod tests {
 
     #[test]
     fn test_model_info_fields() {
-        for provider in &["openai", "anthropic", "openrouter", "cerebras", "ollama"] {
+        for provider in &["openai", "anthropic", "claude-code", "openrouter", "cerebras", "ollama"] {
             for m in known_models_for_provider(provider) {
                 assert!(!m.id.is_empty(), "model id should not be empty");
                 assert!(m.name.is_some(), "model name should be Some for {}", m.id);

@@ -10,7 +10,8 @@ pub static PROVIDER_DEFAULT_MODELS: LazyLock<HashMap<&'static str, &'static str>
     LazyLock::new(|| {
         HashMap::from([
             ("openai", "gpt-5.2"),
-            ("anthropic", "claude-opus-4-6"),
+            ("anthropic", "claude-opus-5-5"),
+            ("claude-code", "claude-code:claude-opus-5-5"),
             ("openrouter", "anthropic/claude-sonnet-4-5"),
             ("cerebras", "qwen-3-235b-a22b-instruct-2507"),
             ("ollama", "llama3.2"),
@@ -93,7 +94,7 @@ impl Default for AgentConfig {
         Self {
             workspace: PathBuf::from("."),
             provider: "auto".into(),
-            model: "claude-opus-4-6".into(),
+            model: "claude-opus-5-5".into(),
             reasoning_effort: Some("high".into()),
             base_url: "https://api.openai.com/v1".into(),
             openai_base_url: "https://api.openai.com/v1".into(),
@@ -179,7 +180,7 @@ impl AgentConfig {
         Self {
             workspace: ws,
             provider,
-            model: env_or("OPENPLANTER_MODEL", "claude-opus-4-6"),
+            model: env_or("OPENPLANTER_MODEL", "claude-opus-5-5"),
             reasoning_effort,
             base_url: openai_base_url.clone(),
             api_key: openai_api_key.clone(),
@@ -259,7 +260,7 @@ mod tests {
     fn test_default_config() {
         let cfg = AgentConfig::default();
         assert_eq!(cfg.provider, "auto");
-        assert_eq!(cfg.model, "claude-opus-4-6");
+        assert_eq!(cfg.model, "claude-opus-5-5");
         assert_eq!(cfg.reasoning_effort, Some("high".into()));
         assert_eq!(cfg.max_depth, 4);
         assert_eq!(cfg.max_steps_per_call, 100);
@@ -273,7 +274,7 @@ mod tests {
         assert_eq!(PROVIDER_DEFAULT_MODELS.get("openai"), Some(&"gpt-5.2"));
         assert_eq!(
             PROVIDER_DEFAULT_MODELS.get("anthropic"),
-            Some(&"claude-opus-4-6")
+            Some(&"claude-opus-5-5")
         );
         assert_eq!(
             PROVIDER_DEFAULT_MODELS.get("openrouter"),
@@ -318,7 +319,7 @@ mod tests {
 
         let cfg = AgentConfig::from_env("/tmp");
         assert_eq!(cfg.provider, "auto");
-        assert_eq!(cfg.model, "claude-opus-4-6");
+        assert_eq!(cfg.model, "claude-opus-5-5");
         assert_eq!(cfg.reasoning_effort, Some("high".into()));
         assert_eq!(cfg.max_depth, 4);
         assert!(cfg.recursive);

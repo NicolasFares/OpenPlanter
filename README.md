@@ -82,10 +82,21 @@ The container mounts `./workspace` as the agent's working directory.
 | Provider | Default Model | Env Var |
 |----------|---------------|---------|
 | OpenAI | `gpt-5.2` | `OPENAI_API_KEY` |
-| Anthropic | `claude-opus-4-6` | `ANTHROPIC_API_KEY` |
+| Anthropic | `claude-opus-5-5` | `ANTHROPIC_API_KEY` |
+| Claude Code (desktop app only) | `claude-code:claude-opus-5-5` | (none — uses the `claude` CLI's sign-in) |
 | OpenRouter | `anthropic/claude-sonnet-4-5` | `OPENROUTER_API_KEY` |
 | Cerebras | `qwen-3-235b-a22b-instruct-2507` | `CEREBRAS_API_KEY` |
 | Ollama | `llama3.2` | (none — local) |
+
+### Claude Code (desktop app)
+
+The `claude-code` provider runs each step through the locally installed [Claude Code](https://code.claude.com) CLI (`claude -p`), so it uses whatever account `claude` is signed in with, including a Claude Pro/Max subscription. Sign in once by running `claude`, then in the app:
+
+```
+/model cc-opus        # or cc-sonnet, cc-haiku, cc-fable, or claude-code:<model id>
+```
+
+OpenPlanter's own tools, step loop and curator are unchanged; Claude Code's built-in tools are switched off. If the app cannot find `claude` (GUI apps on macOS do not inherit your shell `PATH`), set `OPENPLANTER_CLAUDE_BIN` to its full path. This is for your own use: Anthropic's terms do not allow a distributed third-party app to offer claude.ai sign-in, so do not ship it as a default. The Python CLI does not have this provider.
 
 ### Local Models (Ollama)
 

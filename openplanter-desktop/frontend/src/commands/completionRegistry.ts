@@ -11,6 +11,7 @@ const PROVIDER_FILTERS: CompletionItem[] = [
   { value: "all", description: "All providers" },
   { value: "openai", description: "OpenAI models" },
   { value: "anthropic", description: "Anthropic models" },
+  { value: "claude-code", description: "Claude models via the Claude Code CLI" },
   { value: "ollama", description: "Local Ollama models" },
   { value: "cerebras", description: "Cerebras models" },
   { value: "openrouter", description: "OpenRouter models" },

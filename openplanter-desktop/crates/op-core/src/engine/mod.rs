@@ -500,6 +500,27 @@ mod tests {
         }
     }
 
+    /// Live: full solve loop through the Claude Code CLI (spends Claude Code usage).
+    /// `cargo test -p op-core live_solve_claude_code -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn live_solve_claude_code() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "The secret word is PELICAN.\n").unwrap();
+        let mut cfg = AgentConfig::from_env(dir.path());
+        cfg.provider = "claude-code".into();
+        cfg.model = "claude-code:claude-haiku-5-5".into();
+        cfg.max_steps_per_call = 6;
+        let emitter = TestEmitter::new();
+        solve("Read notes.txt in the workspace and reply with only the secret word.", &cfg, &emitter, CancellationToken::new()).await;
+        let events = emitter.events();
+        for e in &events {
+            if !matches!(e, RecordedEvent::Delta(_)) { eprintln!("{e:?}"); }
+        }
+        assert!(events.iter().any(|e| matches!(e, RecordedEvent::Step(s) if s.tool_name.as_deref() == Some("read_file"))));
+        assert!(events.iter().any(|e| matches!(e, RecordedEvent::Complete(t) if t.contains("PELICAN"))));
+    }
+
     #[tokio::test]
     async fn test_demo_solve_emits_complete_sequence() {
         let emitter = TestEmitter::new();

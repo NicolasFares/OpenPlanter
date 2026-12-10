@@ -11,6 +11,7 @@ use crate::config::{AgentConfig, PROVIDER_DEFAULT_MODELS};
 use crate::model::BaseModel;
 use crate::model::openai::OpenAIModel;
 use crate::model::anthropic::AnthropicModel;
+use crate::model::claude_code::{self, ClaudeCodeModel};
 
 /// Error type for model/builder operations.
 #[derive(Debug, thiserror::Error)]
@@ -40,6 +41,9 @@ static OLLAMA_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Infer the likely provider for a model name, or `None` if ambiguous.
 pub fn infer_provider_for_model(model: &str) -> Option<&'static str> {
+    if model.starts_with(claude_code::MODEL_PREFIX) {
+        return Some("claude-code");
+    }
     if model.contains('/') {
         return Some("openrouter");
     }
@@ -64,6 +68,10 @@ pub fn validate_model_provider(model_name: &str, provider: &str) -> Result<(), M
         return Ok(());
     }
     let inferred = infer_provider_for_model(model_name);
+    // Claude Code runs plain Claude model names too.
+    if provider == "claude-code" && matches!(inferred, Some("anthropic") | Some("claude-code")) {
+        return Ok(());
+    }
     match inferred {
         None | Some("openrouter") => Ok(()),
         Some(p) if p == provider => Ok(()),
@@ -86,12 +94,12 @@ pub fn resolve_model_name(cfg: &AgentConfig) -> Result<String, ModelError> {
         // For now, fall through to defaults.
         return Ok(PROVIDER_DEFAULT_MODELS
             .get(cfg.provider.as_str())
-            .unwrap_or(&"claude-opus-4-6")
+            .unwrap_or(&"claude-opus-5-5")
             .to_string());
     }
     Ok(PROVIDER_DEFAULT_MODELS
         .get(cfg.provider.as_str())
-        .unwrap_or(&"claude-opus-4-6")
+        .unwrap_or(&"claude-opus-5-5")
         .to_string())
 }
 
@@ -190,6 +198,8 @@ pub fn resolve_endpoint(
                 })?;
             Ok((cfg.cerebras_base_url.clone(), key.to_string()))
         }
+        // Claude Code signs in on its own; no key here.
+        "claude-code" => Ok((String::new(), String::new())),
         "ollama" => {
             // Ollama doesn't need a real key — use a dummy
             Ok((cfg.ollama_base_url.clone(), "ollama".to_string()))
@@ -210,6 +220,10 @@ pub fn build_model(cfg: &AgentConfig) -> Result<Box<dyn BaseModel>, ModelError> 
             model_name,
             base_url,
             api_key,
+            cfg.reasoning_effort.clone(),
+        ))),
+        "claude-code" => Ok(Box::new(ClaudeCodeModel::new(
+            model_name,
             cfg.reasoning_effort.clone(),
         ))),
         _ => {

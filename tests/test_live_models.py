@@ -33,7 +33,7 @@ _OPENROUTER_KEY = _creds.openrouter_api_key or ""
 
 # Cheap/fast models to keep costs and latency minimal
 _OPENAI_MODEL = "gpt-4.1-mini"
-_ANTHROPIC_MODEL = "claude-sonnet-4-5-20250929"
+_ANTHROPIC_MODEL = "claude-sonnet-5-5"
 _OPENROUTER_MODEL = "openai/gpt-4.1-mini"
 
 

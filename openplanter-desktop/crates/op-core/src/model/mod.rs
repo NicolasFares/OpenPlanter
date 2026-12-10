@@ -1,6 +1,7 @@
 /// Model abstraction layer — trait + provider implementations.
 pub mod openai;
 pub mod anthropic;
+pub mod claude_code;
 pub mod sse;
 
 use serde::{Deserialize, Serialize};

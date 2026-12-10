@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -865,12 +866,20 @@ class AnthropicModel:
         ]
         return Conversation(_provider_messages=messages, system_prompt=system_prompt)
 
-    def _is_opus_46(self) -> bool:
-        return "opus-4-6" in self.model.lower() or "opus-4.6" in self.model.lower()
+    def _is_adaptive_model(self) -> bool:
+        """Claude 4.6+ (incl. 5.x, Fable, Mythos): adaptive thinking + effort,
+        no budget_tokens, no sampling params. Mirrors anthropic.rs is_adaptive_model."""
+        m = re.search(r"(opus|sonnet|haiku)-(\d+)(?:-(\d+))?", self.model.lower().replace(".", "-"))
+        if "fable" in self.model.lower() or "mythos" in self.model.lower():
+            return True
+        if not m:
+            return False
+        major, minor = int(m.group(2)), int(m.group(3) or 0)
+        return major >= 5 or (major == 4 and 6 <= minor < 100)
 
     def complete(self, conversation: Conversation) -> ModelTurn:
         effort = (self.reasoning_effort or "").strip().lower()
-        use_thinking = effort in {"low", "medium", "high"}
+        use_thinking = effort in {"low", "medium", "high", "xhigh", "max"}
 
         payload: dict[str, Any] = {
             "model": self.model,
@@ -883,20 +892,20 @@ class AnthropicModel:
         if conversation.stop_sequences:
             payload["stop_sequences"] = conversation.stop_sequences
 
-        # Thinking is incompatible with temperature — omit it entirely.
-        if not use_thinking:
-            payload["temperature"] = self.temperature
-        if use_thinking:
-            if self._is_opus_46():
-                # Opus 4.6: adaptive thinking (manual mode deprecated).
+        if self._is_adaptive_model():
+            # No temperature: 400 on 4.7+. Omitting thinking runs adaptive on 5.x.
+            if use_thinking:
                 payload["thinking"] = {"type": "adaptive"}
                 payload["output_config"] = {"effort": effort}
-            else:
-                # Older models: manual thinking with explicit budget.
-                budget = {"low": 1024, "medium": 4096, "high": 8192}[effort]
-                if payload["max_tokens"] <= budget:
-                    payload["max_tokens"] = budget + 8192
-                payload["thinking"] = {"type": "enabled", "budget_tokens": budget}
+        elif not use_thinking:
+            # Thinking is incompatible with temperature — omit it entirely.
+            payload["temperature"] = self.temperature
+        else:
+            # Older models: manual thinking with explicit budget.
+            budget = {"low": 1024, "medium": 4096}.get(effort, 8192)
+            if payload["max_tokens"] <= budget:
+                payload["max_tokens"] = budget + 8192
+            payload["thinking"] = {"type": "enabled", "budget_tokens": budget}
         if conversation.system_prompt:
             payload["system"] = conversation.system_prompt
 
