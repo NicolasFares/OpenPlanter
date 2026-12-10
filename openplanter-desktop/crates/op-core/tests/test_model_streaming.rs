@@ -976,3 +976,57 @@ async fn test_solve_multi_step_agentic_loop() {
         errors
     );
 }
+
+/// The system prompt sent over the wire must not teach Python-only tools
+/// (default config has recursive + acceptance_criteria on).
+#[tokio::test]
+async fn test_solve_request_omits_python_only_tools() {
+    use op_core::config::AgentConfig;
+    use op_core::engine::{solve, SolveEmitter};
+    use op_core::events::StepEvent;
+
+    let captured = Arc::new(Mutex::new(String::new()));
+    let cap = captured.clone();
+    let app = Router::new().route(
+        "/{*path}",
+        post(move |body: String| {
+            let cap = cap.clone();
+            async move {
+                *cap.lock().unwrap() = body;
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header("content-type", "text/event-stream")
+                    .body(Body::from(ANTHROPIC_SSE_SIMPLE))
+                    .unwrap()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    struct Quiet;
+    impl SolveEmitter for Quiet {
+        fn emit_trace(&self, _: &str) {}
+        fn emit_delta(&self, _: DeltaEvent) {}
+        fn emit_step(&self, _: StepEvent) {}
+        fn emit_complete(&self, _: &str) {}
+        fn emit_error(&self, m: &str) { panic!("solve errored: {m}") }
+    }
+
+    let cfg = AgentConfig {
+        provider: "anthropic".into(),
+        model: "claude-sonnet-4-5".into(),
+        anthropic_api_key: Some("test-key".into()),
+        anthropic_base_url: format!("http://{addr}"),
+        ..Default::default()
+    };
+    assert!(cfg.recursive && cfg.acceptance_criteria, "defaults changed; test no longer covers the bug");
+    solve("Hello", &cfg, &Quiet, CancellationToken::new()).await;
+
+    let body = captured.lock().unwrap().clone();
+    assert!(body.contains("You are OpenPlanter"), "request should carry the system prompt");
+    for name in ["subtask(", "execute("] {
+        assert!(!body.contains(name), "request body advertises {name}");
+    }
+}

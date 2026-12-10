@@ -67,7 +67,7 @@ Event and graph payload types are defined once in `op-core/src/events.rs` and mi
 
 ## Known gaps
 
-- **Tool sets differ.** Rust has no `subtask`, `execute`, `list_artifacts`, `read_artifact`, `read_image`, `repo_map`. Yet `recursive` defaults to `true` (`config.rs`), so `prompts.rs` `RECURSIVE_SECTION` tells the desktop model to call `subtask()`/`execute()`, which `tools/mod.rs` answers with `Unknown tool`. Fix it by porting those tools or by leaving `RECURSIVE_SECTION` out of the desktop prompt.
+- **Tool sets differ.** Rust has no `subtask`, `execute`, `list_artifacts`, `read_artifact`, `read_image`, `repo_map`, so the desktop engine has no recursion. `engine::system_prompt` (`op-core/src/engine/mod.rs`) therefore always leaves out `RECURSIVE_SECTION` and `ACCEPTANCE_CRITERIA_SECTION`, whatever `config.recursive` / `acceptance_criteria` say; the UI's "recursive" mode label reflects config only. Porting those tools means re-enabling both sections there; two tests guard this (`test_system_prompt_only_names_available_tools`, `test_solve_request_omits_python_only_tools`).
 - **Unused Rust code.** `op-core/src/wiki/` (parser, `WikiWatcher`) and `engine/judge.rs` are not called by the app. The live graph parser is `op-tauri/src/commands/wiki.rs`; edit there.
 
 ## Runtime layout
