@@ -34,7 +34,7 @@ Before changing how a request flows, the engine loop, the graph or sessions, ope
 
 ## Verify
 
-Run the suite for every language you touched. Rust and frontend are fully green; Python has one known failure, noted below.
+Run the suite for every language you touched. CI (`.github/workflows/ci.yml`) runs the same commands on every PR and push to `main`, plus Playwright e2e on Chromium; keep all three green.
 
 ```bash
 # Python: needs 3.10+ (system python3 may be 3.9); python -m puts repo root on sys.path for scripts/
@@ -45,7 +45,7 @@ cd openplanter-desktop && cargo test --workspace
 cd openplanter-desktop/frontend && npm ci && npm test && npx tsc --noEmit
 ```
 
-- `tests/test_fetch_census_acs.py::test_fetch_census_data_handles_http_error` calls the live Census API with no skip guard and fails when that API answers oddly. Treat it as known, not as your regression.
+- Tests that hit a public API must carry the `SKIP_LIVE_TESTS` skip guard (see `tests/test_fetch_census_acs.py`); CI sets it, so an unguarded one breaks CI.
 - `tests/test_integration_live.py` spends real API credits; it skips when keys are absent.
 - User-facing desktop changes also need a run of the real app: `cargo install tauri-cli --version "^2"` once, then `cargo tauri dev` from `openplanter-desktop/`. Frontend e2e: `npm run test:e2e` (Playwright starts Vite on :5173).
 
