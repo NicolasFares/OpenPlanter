@@ -2,7 +2,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use op_core::config::AgentConfig;
-use op_core::credentials::{credentials_from_env, discover_env_candidates, parse_env_file, CredentialBundle};
+use op_core::credentials::{credentials_from_env, discover_env_candidates, parse_env_file, CredentialBundle, UserCredentialStore};
 
 /// Merge credentials into an AgentConfig.
 /// Priority: existing config value > env_creds > file_creds.
@@ -51,6 +51,10 @@ impl AppState {
             let empty = CredentialBundle::default();
             merge_credentials_into_config(&mut cfg, &env_creds, &empty);
         }
+
+        // Lowest priority: ~/.openplanter/credentials.json (same file the Python CLI uses),
+        // so a key saved once works when the app is opened from Finder without a shell env.
+        merge_credentials_into_config(&mut cfg, &CredentialBundle::default(), &UserCredentialStore::new().load());
 
         Self {
             config: Arc::new(Mutex::new(cfg)),
@@ -125,5 +129,22 @@ mod tests {
         };
         merge_credentials_into_config(&mut cfg, &env_creds, &file_creds);
         assert_eq!(cfg.cerebras_api_key, Some("file-cer".to_string()));
+    }
+
+    #[test]
+    fn test_user_credential_file_fills_missing_key() {
+        // Same JSON shape the Python CLI writes to ~/.openplanter/credentials.json.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("credentials.json");
+        std::fs::write(&path, r#"{"anthropic_api_key": "from-user-file"}"#).unwrap();
+        let store = UserCredentialStore { credentials_path: path };
+        let mut cfg = empty_cfg();
+        merge_credentials_into_config(&mut cfg, &CredentialBundle::default(), &store.load());
+        assert_eq!(cfg.anthropic_api_key, Some("from-user-file".to_string()));
+        // A key that is already set (env / .env) wins over the file.
+        let mut cfg = empty_cfg();
+        cfg.anthropic_api_key = Some("from-env".into());
+        merge_credentials_into_config(&mut cfg, &CredentialBundle::default(), &store.load());
+        assert_eq!(cfg.anthropic_api_key, Some("from-env".to_string()));
     }
 }

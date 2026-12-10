@@ -195,6 +195,8 @@ impl BaseModel for ClaudeCodeModel {
             }
         }
         // No project files: keep Claude Code from picking up a CLAUDE.md in the workspace.
+        // An API key in the env would make `claude` bill it instead of its own sign-in.
+        cmd.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN");
         cmd.current_dir(std::env::temp_dir())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

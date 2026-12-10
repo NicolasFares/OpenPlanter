@@ -604,6 +604,31 @@ mod tests {
         assert!(messages.iter().all(|m| m["role"] != "system"));
     }
 
+    /// Live: spends API credits. Needs OPENPLANTER_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY.
+    /// `cargo test -p op-core live_anthropic -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn live_anthropic_new_models_tool_round_trip() {
+        let key = std::env::var("OPENPLANTER_ANTHROPIC_API_KEY")
+            .or_else(|_| std::env::var("ANTHROPIC_API_KEY"))
+            .expect("no Anthropic key in env");
+        let tools = crate::tools::defs::build_tool_defs("anthropic");
+        for (model, effort) in [("claude-haiku-5-5", None), ("claude-haiku-5-5", Some("low"))] {
+            let m = AnthropicModel::new(model.into(), "https://api.anthropic.com/v1".into(), key.clone(), effort.map(String::from));
+            let mut msgs = vec![
+                Message::System { content: "You are a file assistant.".into() },
+                Message::User { content: "Read notes.txt and reply with only the secret word.".into() },
+            ];
+            let turn = m.chat(&msgs, &tools).await.unwrap();
+            assert_eq!(turn.tool_calls.first().map(|t| t.name.as_str()), Some("read_file"), "{model}/{effort:?}: {}", turn.text);
+            let tc = turn.tool_calls[0].clone();
+            msgs.push(Message::Assistant { content: turn.text, tool_calls: Some(vec![tc.clone()]) });
+            msgs.push(Message::Tool { tool_call_id: tc.id, content: "1: the secret word is PELICAN".into() });
+            let turn = m.chat(&msgs, &tools).await.unwrap();
+            assert!(turn.text.contains("PELICAN"), "{model}/{effort:?}: {}", turn.text);
+        }
+    }
+
     // ── model_name / provider_name ──
 
     #[test]
