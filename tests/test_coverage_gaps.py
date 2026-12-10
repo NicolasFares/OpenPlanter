@@ -162,7 +162,7 @@ class AgentConfigFromEnvTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             cfg = AgentConfig.from_env("/tmp/test-ws")
         self.assertEqual(cfg.provider, "auto")
-        self.assertEqual(cfg.model, "claude-opus-4-6")
+        self.assertEqual(cfg.model, "claude-opus-5-5")
         self.assertEqual(cfg.reasoning_effort, "high")
         self.assertEqual(cfg.max_depth, 4)
         self.assertEqual(cfg.max_steps_per_call, 100)
@@ -171,7 +171,7 @@ class AgentConfigFromEnvTests(unittest.TestCase):
     def test_custom_env_overrides(self) -> None:
         env = {
             "OPENPLANTER_PROVIDER": "anthropic",
-            "OPENPLANTER_MODEL": "claude-opus-4-6",
+            "OPENPLANTER_MODEL": "claude-opus-5-5",
             "OPENPLANTER_REASONING_EFFORT": "low",
             "OPENPLANTER_MAX_DEPTH": "5",
             "OPENPLANTER_MAX_STEPS": "20",
@@ -180,7 +180,7 @@ class AgentConfigFromEnvTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=True):
             cfg = AgentConfig.from_env("/tmp/test-ws")
         self.assertEqual(cfg.provider, "anthropic")
-        self.assertEqual(cfg.model, "claude-opus-4-6")
+        self.assertEqual(cfg.model, "claude-opus-5-5")
         self.assertEqual(cfg.reasoning_effort, "low")
         self.assertEqual(cfg.max_depth, 5)
         self.assertEqual(cfg.max_steps_per_call, 20)
@@ -278,12 +278,12 @@ class ResolveModelNameTests(unittest.TestCase):
 
     def test_empty_model_anthropic_default(self) -> None:
         cfg = AgentConfig(workspace=Path("/tmp"), provider="anthropic", model="")
-        self.assertEqual(_resolve_model_name(cfg), "claude-opus-4-6")
+        self.assertEqual(_resolve_model_name(cfg), "claude-opus-5-5")
 
     def test_unknown_provider_fallback(self) -> None:
         cfg = AgentConfig(workspace=Path("/tmp"), provider="custom", model="")
         result = _resolve_model_name(cfg)
-        self.assertEqual(result, "claude-opus-4-6")
+        self.assertEqual(result, "claude-opus-5-5")
 
     def test_newest_without_key_raises(self) -> None:
         cfg = AgentConfig(workspace=Path("/tmp"), provider="openai", model="newest")
@@ -313,7 +313,7 @@ class BuildEngineTests(unittest.TestCase):
             cfg = AgentConfig(
                 workspace=Path(tmpdir),
                 provider="anthropic",
-                model="claude-opus-4-6",
+                model="claude-opus-5-5",
                 anthropic_api_key="test-key",
             )
             engine = build_engine(cfg)
@@ -345,7 +345,7 @@ class BuildEngineTests(unittest.TestCase):
             cfg = AgentConfig(
                 workspace=Path(tmpdir),
                 provider="openai",
-                model="claude-opus-4-6",
+                model="claude-opus-5-5",
                 openai_api_key="test-key",
             )
             with self.assertRaises(ModelError):

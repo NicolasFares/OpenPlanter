@@ -172,6 +172,8 @@ impl BaseModel for OpenAIModel {
         let mut tool_calls_by_index: HashMap<usize, (String, String, String)> = HashMap::new(); // (id, name, args)
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
+        let mut truncated = false;
+        let mut stop_reason: Option<String> = None;
 
         use futures::StreamExt;
         loop {
@@ -225,6 +227,11 @@ impl BaseModel for OpenAIModel {
 
                     if choices.is_empty() {
                         continue;
+                    }
+
+                    if let Some(r) = choices[0].get("finish_reason").and_then(|r| r.as_str()) {
+                        truncated = r == "length";
+                        stop_reason = Some(r.to_string());
                     }
 
                     let delta = match choices[0].get("delta") {
@@ -298,6 +305,8 @@ impl BaseModel for OpenAIModel {
             tool_calls,
             input_tokens,
             output_tokens,
+            truncated,
+            stop_reason,
         })
     }
 

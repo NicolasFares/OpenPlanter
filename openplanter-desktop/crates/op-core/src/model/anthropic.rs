@@ -35,9 +35,30 @@ impl AnthropicModel {
         }
     }
 
-    fn is_opus_46(&self) -> bool {
-        let lower = self.model.to_lowercase();
-        lower.contains("opus-4-6") || lower.contains("opus-4.6")
+    /// Output cap per request. 4.6+/5.x models allow far more than 16K when streaming,
+    /// and a big write_file (plus thinking) easily exceeds 16K.
+    fn effective_max_tokens(&self) -> u64 {
+        if self.is_adaptive_model() { 64_000 } else { self.max_tokens }
+    }
+
+    /// Claude 4.6 and later (incl. 5.x, Fable, Mythos): adaptive thinking + `effort`,
+    /// no `budget_tokens`, no sampling parameters (both return a 400 on most of them).
+    fn is_adaptive_model(&self) -> bool {
+        let lower = self.model.to_lowercase().replace('.', "-");
+        if lower.contains("fable") || lower.contains("mythos") {
+            return true;
+        }
+        // claude-<family>-<major>[-<minor>]
+        let rest = ["opus-", "sonnet-", "haiku-"]
+            .iter()
+            .find_map(|f| lower.find(f).map(|i| &lower[i + f.len()..]));
+        let Some(rest) = rest else { return false };
+        let mut parts = rest.split('-').map(|p| p.parse::<u32>().ok());
+        match (parts.next().flatten(), parts.next().flatten()) {
+            (Some(major), _) if major >= 5 => true,
+            (Some(4), Some(minor)) => (6..100).contains(&minor),
+            _ => false,
+        }
     }
 
     /// Extract the system prompt from messages (Anthropic uses a top-level `system` field).
@@ -130,11 +151,11 @@ impl AnthropicModel {
             .as_deref()
             .map(|e| e.trim().to_lowercase())
             .unwrap_or_default();
-        let use_thinking = matches!(effort.as_str(), "low" | "medium" | "high");
+        let use_thinking = matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh" | "max");
 
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": self.max_tokens,
+            "max_tokens": self.effective_max_tokens(),
             "messages": Self::convert_messages(messages),
             "stream": true,
         });
@@ -147,27 +168,28 @@ impl AnthropicModel {
             payload["tools"] = serde_json::Value::Array(tools.to_vec());
         }
 
-        if use_thinking {
-            if self.is_opus_46() {
+        if self.is_adaptive_model() {
+            // Omitting `thinking` runs adaptive on 5.x and no thinking on 4.6-4.8.
+            if use_thinking {
                 payload["thinking"] = serde_json::json!({"type": "adaptive"});
                 payload["output_config"] = serde_json::json!({"effort": effort});
-            } else {
-                let budget: u64 = match effort.as_str() {
-                    "low" => 1024,
-                    "medium" => 4096,
-                    _ => 8192,
-                };
-                let max_tokens = if self.max_tokens <= budget {
-                    budget + 8192
-                } else {
-                    self.max_tokens
-                };
-                payload["max_tokens"] = serde_json::json!(max_tokens);
-                payload["thinking"] = serde_json::json!({
-                    "type": "enabled",
-                    "budget_tokens": budget,
-                });
             }
+        } else if use_thinking {
+            let budget: u64 = match effort.as_str() {
+                "low" => 1024,
+                "medium" => 4096,
+                _ => 8192,
+            };
+            let max_tokens = if self.max_tokens <= budget {
+                budget + 8192
+            } else {
+                self.max_tokens
+            };
+            payload["max_tokens"] = serde_json::json!(max_tokens);
+            payload["thinking"] = serde_json::json!({
+                "type": "enabled",
+                "budget_tokens": budget,
+            });
             // Thinking is incompatible with temperature
         } else {
             payload["temperature"] = serde_json::json!(0.0);
@@ -212,6 +234,8 @@ impl BaseModel for AnthropicModel {
         let mut thinking = String::new();
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
+        let mut truncated = false;
+        let mut stop_reason: Option<String> = None;
 
         // Track content blocks by index for tool calls
         struct BlockState {
@@ -377,6 +401,10 @@ impl BaseModel for AnthropicModel {
                         }
 
                         "message_delta" => {
+                            if let Some(r) = data.pointer("/delta/stop_reason").and_then(|r| r.as_str()) {
+                                truncated = r == "max_tokens";
+                                stop_reason = Some(r.to_string());
+                            }
                             if let Some(usage) = data.get("usage") {
                                 if let Some(ot) = usage.get("output_tokens").and_then(|v| v.as_u64()) {
                                     output_tokens = ot;
@@ -405,6 +433,8 @@ impl BaseModel for AnthropicModel {
             tool_calls,
             input_tokens,
             output_tokens,
+            truncated,
+            stop_reason,
         })
     }
 
@@ -430,13 +460,28 @@ mod tests {
         )
     }
 
-    // ── is_opus_46 ──
+    // ── is_adaptive_model ──
 
     #[test]
-    fn test_is_opus_46() {
-        assert!(make_model("claude-opus-4-6", None).is_opus_46());
-        assert!(make_model("claude-opus-4.6-20250610", None).is_opus_46());
-        assert!(!make_model("claude-sonnet-4-5", None).is_opus_46());
+    fn test_is_adaptive_model() {
+        for m in ["claude-opus-4-6", "claude-opus-4.6-20250610", "claude-sonnet-4-6", "claude-opus-4-8",
+                  "claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-fable-5-2"] {
+            assert!(make_model(m, None).is_adaptive_model(), "{m}");
+        }
+        for m in ["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-4-1", "claude-3-7-sonnet"] {
+            assert!(!make_model(m, None).is_adaptive_model(), "{m}");
+        }
+    }
+
+    #[test]
+    fn test_payload_new_model_never_sends_temperature() {
+        let msgs = vec![Message::User { content: "Hi".to_string() }];
+        let plain = make_model("claude-opus-5-5", None).build_payload(&msgs, &[]);
+        assert!(plain.get("temperature").is_none());
+        assert!(plain.get("thinking").is_none());
+        let max = make_model("claude-opus-5-5", Some("max")).build_payload(&msgs, &[]);
+        assert_eq!(max["thinking"]["type"], "adaptive");
+        assert_eq!(max["output_config"]["effort"], "max");
     }
 
     // ── extract_system ──
@@ -571,6 +616,31 @@ mod tests {
         assert_eq!(payload["system"], "You are helpful.");
         let messages = payload["messages"].as_array().unwrap();
         assert!(messages.iter().all(|m| m["role"] != "system"));
+    }
+
+    /// Live: spends API credits. Needs OPENPLANTER_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY.
+    /// `cargo test -p op-core live_anthropic -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn live_anthropic_new_models_tool_round_trip() {
+        let key = std::env::var("OPENPLANTER_ANTHROPIC_API_KEY")
+            .or_else(|_| std::env::var("ANTHROPIC_API_KEY"))
+            .expect("no Anthropic key in env");
+        let tools = crate::tools::defs::build_tool_defs("anthropic");
+        for (model, effort) in [("claude-haiku-5-5", None), ("claude-haiku-5-5", Some("low"))] {
+            let m = AnthropicModel::new(model.into(), "https://api.anthropic.com/v1".into(), key.clone(), effort.map(String::from));
+            let mut msgs = vec![
+                Message::System { content: "You are a file assistant.".into() },
+                Message::User { content: "Read notes.txt and reply with only the secret word.".into() },
+            ];
+            let turn = m.chat(&msgs, &tools).await.unwrap();
+            assert_eq!(turn.tool_calls.first().map(|t| t.name.as_str()), Some("read_file"), "{model}/{effort:?}: {}", turn.text);
+            let tc = turn.tool_calls[0].clone();
+            msgs.push(Message::Assistant { content: turn.text, tool_calls: Some(vec![tc.clone()]) });
+            msgs.push(Message::Tool { tool_call_id: tc.id, content: "1: the secret word is PELICAN".into() });
+            let turn = m.chat(&msgs, &tools).await.unwrap();
+            assert!(turn.text.contains("PELICAN"), "{model}/{effort:?}: {}", turn.text);
+        }
     }
 
     // ── model_name / provider_name ──

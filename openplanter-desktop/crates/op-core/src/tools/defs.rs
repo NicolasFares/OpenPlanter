@@ -402,7 +402,7 @@ pub fn to_anthropic_tools() -> Vec<Value> {
 /// Build tool definitions for the given provider.
 pub fn build_tool_defs(provider: &str) -> Vec<Value> {
     match provider {
-        "anthropic" => to_anthropic_tools(),
+        "anthropic" | "claude-code" => to_anthropic_tools(),
         _ => to_openai_tools(),
     }
 }
@@ -424,7 +424,7 @@ pub fn build_curator_tool_defs(provider: &str) -> Vec<Value> {
         .collect();
 
     match provider {
-        "anthropic" => filtered
+        "anthropic" | "claude-code" => filtered
             .into_iter()
             .map(|def| {
                 json!({

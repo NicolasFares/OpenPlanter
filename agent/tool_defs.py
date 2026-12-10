@@ -339,7 +339,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 },
                 "model": {
                     "type": "string",
-                    "description": "Optional model for subtask (e.g. 'claude-sonnet-4-5-20250929', 'claude-haiku-4-5-20251001').",
+                    "description": "Optional model for subtask (e.g. 'claude-sonnet-5-5', 'claude-haiku-5-5').",
                 },
                 "reasoning_effort": {
                     "type": "string",

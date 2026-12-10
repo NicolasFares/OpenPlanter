@@ -54,6 +54,10 @@ SYSTEM_PROMPT = build_system_prompt(recursive=True)
 
 # Context window sizes (tokens) for condensation heuristic.
 _MODEL_CONTEXT_WINDOWS: dict[str, int] = {
+    "claude-opus-5-5": 1_000_000,
+    "claude-sonnet-5-5": 1_000_000,
+    "claude-haiku-5-5": 1_000_000,
+    "claude-fable-5-2": 1_000_000,
     "claude-opus-4-6": 200_000,
     "claude-sonnet-4-5-20250929": 200_000,
     "claude-haiku-4-5-20251001": 200_000,

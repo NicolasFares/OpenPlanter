@@ -219,6 +219,15 @@ fn system_prompt(config: &AgentConfig) -> String {
     build_system_prompt(false, false, config.demo)
 }
 
+/// Sent to the model after a reply was cut off at the output-token limit.
+const TRUNCATED_NOTE: &str = "[Your previous reply hit the output-token limit and was cut off, so none of its tool calls ran. \
+Continue from where you were. Keep each reply shorter: write large files in several smaller write_file/edit_file calls.]";
+/// Sent after a reply with no text and no tool call, which would otherwise end the run blank.
+const EMPTY_NOTE: &str = "[Your previous reply was empty: no text and no tool call. \
+Continue the task with a tool call, or give your final answer as text.]";
+/// Consecutive cut-off or empty replies allowed before giving up.
+const MAX_RETRY_TURNS: u32 = 3;
+
 /// Real solve flow with a multi-step agentic loop.
 ///
 /// Calls the model with tool definitions. If the model returns tool calls,
@@ -272,6 +281,8 @@ pub async fn solve(
     let (curator_tx, mut curator_rx) = mpsc::unbounded_channel::<CuratorOutcome>();
     let mut curator_handles: Vec<JoinHandle<()>> = Vec::new();
 
+    let mut retry_turns = 0u32;
+
     // 4. Agentic loop
     for step in 1..=max_steps {
         if cancel.is_cancelled() {
@@ -307,6 +318,47 @@ pub async fn solve(
                 return;
             }
         };
+
+        // A reply cut off at the output limit (tool calls may be partial) or an empty one
+        // is not a final answer: run none of it and ask the model to go on.
+        let empty = turn.tool_calls.is_empty() && turn.text.trim().is_empty();
+        if turn.truncated || empty {
+            retry_turns += 1;
+            let why = if turn.truncated { "hit the output-token limit" } else { "was empty" };
+            let stop = turn.stop_reason.as_deref().unwrap_or("unknown");
+            if retry_turns > MAX_RETRY_TURNS {
+                emitter.emit_error(&format!(
+                    "Model reply {why} {MAX_RETRY_TURNS} times in a row (stop_reason: {stop}); stopping."
+                ));
+                tools.cleanup();
+                finish_curators(&mut curator_handles, &mut curator_rx, &mut messages, emitter).await;
+                return;
+            }
+            emitter.emit_trace(&format!(
+                "Step {step}: reply {why} (stop_reason: {stop}); asking the model to continue"
+            ));
+            messages.push(Message::Assistant {
+                content: turn.text.clone(),
+                tool_calls: None,
+            });
+            messages.push(Message::User {
+                content: if turn.truncated { TRUNCATED_NOTE } else { EMPTY_NOTE }.to_string(),
+            });
+            emitter.emit_step(StepEvent {
+                depth: 0,
+                step: step as u32,
+                tool_name: None,
+                tokens: TokenUsage {
+                    input_tokens: turn.input_tokens,
+                    output_tokens: turn.output_tokens,
+                },
+                elapsed_ms: step_start.elapsed().as_millis() as u64,
+                is_final: false,
+            });
+            continue;
+        }
+
+        retry_turns = 0;
 
         // Append assistant message to conversation
         let tool_calls_opt = if turn.tool_calls.is_empty() {
@@ -498,6 +550,27 @@ mod tests {
                 .unwrap()
                 .push(RecordedEvent::Error(message.to_string()));
         }
+    }
+
+    /// Live: full solve loop through the Claude Code CLI (spends Claude Code usage).
+    /// `cargo test -p op-core live_solve_claude_code -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn live_solve_claude_code() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "The secret word is PELICAN.\n").unwrap();
+        let mut cfg = AgentConfig::from_env(dir.path());
+        cfg.provider = "claude-code".into();
+        cfg.model = "claude-code:claude-haiku-5-5".into();
+        cfg.max_steps_per_call = 6;
+        let emitter = TestEmitter::new();
+        solve("Read notes.txt in the workspace and reply with only the secret word.", &cfg, &emitter, CancellationToken::new()).await;
+        let events = emitter.events();
+        for e in &events {
+            if !matches!(e, RecordedEvent::Delta(_)) { eprintln!("{e:?}"); }
+        }
+        assert!(events.iter().any(|e| matches!(e, RecordedEvent::Step(s) if s.tool_name.as_deref() == Some("read_file"))));
+        assert!(events.iter().any(|e| matches!(e, RecordedEvent::Complete(t) if t.contains("PELICAN"))));
     }
 
     #[tokio::test]

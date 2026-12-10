@@ -1,6 +1,7 @@
 /// Model abstraction layer — trait + provider implementations.
 pub mod openai;
 pub mod anthropic;
+pub mod claude_code;
 pub mod sse;
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,12 @@ pub struct ModelTurn {
     pub tool_calls: Vec<ToolCall>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// The model hit its output-token limit: text and tool calls may be cut off.
+    #[serde(default)]
+    pub truncated: bool,
+    /// Provider's stop/finish reason, for diagnosing odd turns (e.g. empty replies).
+    #[serde(default)]
+    pub stop_reason: Option<String>,
 }
 
 /// A conversation message.

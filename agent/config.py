@@ -6,7 +6,7 @@ from pathlib import Path
 
 PROVIDER_DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-5.2",
-    "anthropic": "claude-opus-4-6",
+    "anthropic": "claude-opus-5-5",
     "openrouter": "anthropic/claude-sonnet-4-5",
     "cerebras": "qwen-3-235b-a22b-instruct-2507",
     "ollama": "llama3.2",
@@ -17,7 +17,7 @@ PROVIDER_DEFAULT_MODELS: dict[str, str] = {
 class AgentConfig:
     workspace: Path
     provider: str = "auto"
-    model: str = "claude-opus-4-6"
+    model: str = "claude-opus-5-5"
     reasoning_effort: str | None = "high"
     base_url: str = "https://api.openai.com/v1"  # Legacy alias for OpenAI-compatible base URL.
     api_key: str | None = None  # Legacy alias for OpenAI key.
@@ -71,7 +71,7 @@ class AgentConfig:
         return cls(
             workspace=ws,
             provider=os.getenv("OPENPLANTER_PROVIDER", "auto").strip().lower() or "auto",
-            model=os.getenv("OPENPLANTER_MODEL", "claude-opus-4-6"),
+            model=os.getenv("OPENPLANTER_MODEL", "claude-opus-5-5"),
             reasoning_effort=(os.getenv("OPENPLANTER_REASONING_EFFORT", "high").strip().lower() or None),
             base_url=openai_base_url,
             api_key=openai_api_key,
