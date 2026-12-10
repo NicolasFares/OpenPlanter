@@ -1,0 +1,49 @@
+{
+  "type": "er",
+  "title": "Wiki → knowledge graph",
+  "subtitle": "How get_graph_data turns wiki markdown into GraphNode / GraphEdge",
+  "motion": "trace",
+  "nodes": [
+    {
+      "id": "index",
+      "label": "wiki/index.md",
+      "fields": ["## category headings","| table rows | → sources"],
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "source",
+      "label": "Source node",
+      "focal": true,
+      "fields": ["id PK","label","category","path"],
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "section",
+      "label": "Section node",
+      "fields": ["id PK","parent_id FK","label (h2/h3)"],
+      "row": 0,
+      "col": 2
+    },
+    {"id":"fact","label":"Fact node","fields":["id PK","parent_id FK","content"],"row":1,"col":2},
+    {"id":"edge","label":"GraphEdge","fields":["source FK","target FK","label"],"row":1,"col":1}
+  ],
+  "edges": [
+    ["index","source","lists","one-many"],
+    ["source","section","has-section","one-many"],
+    ["section","fact","contains","one-many"],
+    ["source","source","link / mentions","many-many"],
+    ["fact","source","cross-ref","many-many"],
+    ["fact","fact","shared-field","many-many"],
+    ["edge","source","links any 2 nodes","many-many"]
+  ],
+  "evidence": [
+    {"id":"index","file":"openplanter-desktop/crates/op-tauri/src/commands/wiki.rs","line":68},
+    {"id":"source","file":"openplanter-desktop/crates/op-core/src/events.rs","line":84},
+    {"id":"section","file":"openplanter-desktop/crates/op-tauri/src/commands/wiki.rs","line":271},
+    {"id":"fact","file":"openplanter-desktop/crates/op-tauri/src/commands/wiki.rs","line":538},
+    {"id":"edge","file":"openplanter-desktop/crates/op-core/src/events.rs","line":99}
+  ],
+  "caption": "All three node tiers share one GraphNode struct (node_type = source | section | fact). Edge labels: has-section, contains, link, mentions, cross-ref, shared-field."
+}
