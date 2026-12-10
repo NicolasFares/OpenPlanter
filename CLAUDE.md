@@ -1,3 +1,5 @@
+@AGENTS.md
+
 ## Stop Checklist
 
 Before completing a task, check each item:
