@@ -35,6 +35,12 @@ impl AnthropicModel {
         }
     }
 
+    /// Output cap per request. 4.6+/5.x models allow far more than 16K when streaming,
+    /// and a big write_file (plus thinking) easily exceeds 16K.
+    fn effective_max_tokens(&self) -> u64 {
+        if self.is_adaptive_model() { 64_000 } else { self.max_tokens }
+    }
+
     /// Claude 4.6 and later (incl. 5.x, Fable, Mythos): adaptive thinking + `effort`,
     /// no `budget_tokens`, no sampling parameters (both return a 400 on most of them).
     fn is_adaptive_model(&self) -> bool {
@@ -149,7 +155,7 @@ impl AnthropicModel {
 
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": self.max_tokens,
+            "max_tokens": self.effective_max_tokens(),
             "messages": Self::convert_messages(messages),
             "stream": true,
         });
@@ -228,6 +234,7 @@ impl BaseModel for AnthropicModel {
         let mut thinking = String::new();
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
+        let mut truncated = false;
 
         // Track content blocks by index for tool calls
         struct BlockState {
@@ -393,6 +400,9 @@ impl BaseModel for AnthropicModel {
                         }
 
                         "message_delta" => {
+                            if data.pointer("/delta/stop_reason").and_then(|r| r.as_str()) == Some("max_tokens") {
+                                truncated = true;
+                            }
                             if let Some(usage) = data.get("usage") {
                                 if let Some(ot) = usage.get("output_tokens").and_then(|v| v.as_u64()) {
                                     output_tokens = ot;
@@ -421,6 +431,7 @@ impl BaseModel for AnthropicModel {
             tool_calls,
             input_tokens,
             output_tokens,
+            truncated,
         })
     }
 

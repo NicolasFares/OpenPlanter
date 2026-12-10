@@ -226,6 +226,10 @@ fn system_prompt(config: &AgentConfig) -> String {
 /// final text answer or the step budget is exhausted.
 ///
 /// Falls back to demo_solve when `config.demo` is true.
+/// Sent to the model after a reply was cut off at the output-token limit.
+const TRUNCATED_NOTE: &str = "[Your previous reply hit the output-token limit and was cut off, so none of its tool calls ran. \
+Continue from where you were. Keep each reply shorter: write large files in several smaller write_file/edit_file calls.]";
+
 pub async fn solve(
     objective: &str,
     config: &AgentConfig,
@@ -307,6 +311,33 @@ pub async fn solve(
                 return;
             }
         };
+
+        // Output limit hit: the reply (and any tool call in it) may be cut off.
+        // Run none of it and let the model retry, instead of taking it as the final answer.
+        if turn.truncated {
+            emitter.emit_trace(&format!(
+                "Step {step}: reply hit the output-token limit; asking the model to continue in smaller pieces"
+            ));
+            messages.push(Message::Assistant {
+                content: turn.text.clone(),
+                tool_calls: None,
+            });
+            messages.push(Message::User {
+                content: TRUNCATED_NOTE.to_string(),
+            });
+            emitter.emit_step(StepEvent {
+                depth: 0,
+                step: step as u32,
+                tool_name: None,
+                tokens: TokenUsage {
+                    input_tokens: turn.input_tokens,
+                    output_tokens: turn.output_tokens,
+                },
+                elapsed_ms: step_start.elapsed().as_millis() as u64,
+                is_final: false,
+            });
+            continue;
+        }
 
         // Append assistant message to conversation
         let tool_calls_opt = if turn.tool_calls.is_empty() {

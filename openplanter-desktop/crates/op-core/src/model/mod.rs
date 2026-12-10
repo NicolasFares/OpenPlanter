@@ -25,6 +25,9 @@ pub struct ModelTurn {
     pub tool_calls: Vec<ToolCall>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    /// The model hit its output-token limit: text and tool calls may be cut off.
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 /// A conversation message.
