@@ -235,6 +235,7 @@ impl BaseModel for AnthropicModel {
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
         let mut truncated = false;
+        let mut stop_reason: Option<String> = None;
 
         // Track content blocks by index for tool calls
         struct BlockState {
@@ -400,8 +401,9 @@ impl BaseModel for AnthropicModel {
                         }
 
                         "message_delta" => {
-                            if data.pointer("/delta/stop_reason").and_then(|r| r.as_str()) == Some("max_tokens") {
-                                truncated = true;
+                            if let Some(r) = data.pointer("/delta/stop_reason").and_then(|r| r.as_str()) {
+                                truncated = r == "max_tokens";
+                                stop_reason = Some(r.to_string());
                             }
                             if let Some(usage) = data.get("usage") {
                                 if let Some(ot) = usage.get("output_tokens").and_then(|v| v.as_u64()) {
@@ -432,6 +434,7 @@ impl BaseModel for AnthropicModel {
             input_tokens,
             output_tokens,
             truncated,
+            stop_reason,
         })
     }
 

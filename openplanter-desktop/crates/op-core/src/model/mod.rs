@@ -28,6 +28,9 @@ pub struct ModelTurn {
     /// The model hit its output-token limit: text and tool calls may be cut off.
     #[serde(default)]
     pub truncated: bool,
+    /// Provider's stop/finish reason, for diagnosing odd turns (e.g. empty replies).
+    #[serde(default)]
+    pub stop_reason: Option<String>,
 }
 
 /// A conversation message.

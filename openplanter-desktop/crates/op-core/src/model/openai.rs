@@ -173,6 +173,7 @@ impl BaseModel for OpenAIModel {
         let mut input_tokens: u64 = 0;
         let mut output_tokens: u64 = 0;
         let mut truncated = false;
+        let mut stop_reason: Option<String> = None;
 
         use futures::StreamExt;
         loop {
@@ -228,8 +229,9 @@ impl BaseModel for OpenAIModel {
                         continue;
                     }
 
-                    if choices[0].get("finish_reason").and_then(|r| r.as_str()) == Some("length") {
-                        truncated = true;
+                    if let Some(r) = choices[0].get("finish_reason").and_then(|r| r.as_str()) {
+                        truncated = r == "length";
+                        stop_reason = Some(r.to_string());
                     }
 
                     let delta = match choices[0].get("delta") {
@@ -304,6 +306,7 @@ impl BaseModel for OpenAIModel {
             input_tokens,
             output_tokens,
             truncated,
+            stop_reason,
         })
     }
 

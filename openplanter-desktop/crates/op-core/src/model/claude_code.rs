@@ -277,6 +277,7 @@ impl BaseModel for ClaudeCodeModel {
             input_tokens,
             output_tokens: usage["output_tokens"].as_u64().unwrap_or(0),
             truncated: result["stop_reason"].as_str() == Some("max_tokens"),
+            stop_reason: result["stop_reason"].as_str().map(String::from),
         })
     }
 

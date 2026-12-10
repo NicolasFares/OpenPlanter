@@ -1074,3 +1074,45 @@ async fn test_solve_truncated_reply_is_not_final() {
     assert!(steps.len() >= 2 && steps.iter().all(|s| !s.is_final), "{steps:?}");
     assert!(!traces.iter().any(|t| t == "COMPLETE:partial"), "{traces:?}");
 }
+
+const ANTHROPIC_SSE_EMPTY: &str = "\
+event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":25}}}\n\n\
+event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n\
+event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n";
+
+/// An empty reply is retried a few times, then reported as an error, never as a blank answer.
+#[tokio::test]
+async fn test_solve_empty_reply_retries_then_errors() {
+    use op_core::config::AgentConfig;
+    use op_core::engine::{solve, SolveEmitter};
+    use op_core::events::StepEvent;
+
+    let addr = start_mock_sse_server(ANTHROPIC_SSE_EMPTY).await;
+
+    struct E(Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<StepEvent>>>);
+    impl SolveEmitter for E {
+        fn emit_trace(&self, m: &str) { self.0.lock().unwrap().push(m.to_string()); }
+        fn emit_delta(&self, _: DeltaEvent) {}
+        fn emit_step(&self, e: StepEvent) { self.1.lock().unwrap().push(e); }
+        fn emit_complete(&self, r: &str) { self.0.lock().unwrap().push(format!("COMPLETE:{r}")); }
+        fn emit_error(&self, m: &str) { self.0.lock().unwrap().push(format!("ERROR:{m}")); }
+    }
+    let (traces, steps) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
+    let cfg = AgentConfig {
+        provider: "anthropic".into(),
+        model: "claude-sonnet-4-5".into(),
+        anthropic_api_key: Some("test-key".into()),
+        anthropic_base_url: format!("http://{addr}"),
+        max_steps_per_call: 10,
+        demo: false,
+        ..Default::default()
+    };
+    solve("Hello", &cfg, &E(traces.clone(), steps.clone()), CancellationToken::new()).await;
+
+    let traces = traces.lock().unwrap().clone();
+    let steps = steps.lock().unwrap().clone();
+    assert_eq!(traces.iter().filter(|t| t.contains("reply was empty (stop_reason: end_turn)")).count(), 3, "{traces:?}");
+    assert!(traces.iter().any(|t| t.starts_with("ERROR:") && t.contains("empty")), "{traces:?}");
+    assert!(!traces.iter().any(|t| t.starts_with("COMPLETE:")), "{traces:?}");
+    assert!(steps.iter().all(|s| !s.is_final), "{steps:?}");
+}
