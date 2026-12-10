@@ -46,6 +46,7 @@ cd openplanter-desktop/frontend && npm ci && npm test && npx tsc --noEmit
 ```
 
 - Tests that hit a public API must carry the `SKIP_LIVE_TESTS` skip guard (see `tests/test_fetch_census_acs.py`); CI sets it, so an unguarded one breaks CI.
+- `list_files` / `search_files` (Python and Rust) use ripgrep when it is on PATH and a directory walk otherwise. CI runners have no `rg`, so CI exercises the walk path your machine may skip; keep both honouring `glob`.
 - `tests/test_integration_live.py` spends real API credits; it skips when keys are absent.
 - User-facing desktop changes also need a run of the real app: `cargo install tauri-cli --version "^2"` once, then `cargo tauri dev` from `openplanter-desktop/`. Frontend e2e: `npm run test:e2e` (Playwright starts Vite on :5173).
 

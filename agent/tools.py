@@ -290,6 +290,8 @@ class WorkspaceTools:
                 for fn in filenames:
                     full = Path(dirpath) / fn
                     rel = full.relative_to(self.root).as_posix()
+                    if glob and not fnmatch.fnmatch(rel, glob):
+                        continue
                     all_paths.append(rel)
             lines = sorted(all_paths)
 
@@ -339,6 +341,8 @@ class WorkspaceTools:
                 break
             for fn in filenames:
                 full = Path(dirpath) / fn
+                if glob and not fnmatch.fnmatch(full.relative_to(self.root).as_posix(), glob):
+                    continue
                 try:
                     text = full.read_text(encoding="utf-8", errors="replace")
                 except OSError:

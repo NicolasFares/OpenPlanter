@@ -286,7 +286,10 @@ pub fn list_files(
                 break;
             }
             if let Ok(rel) = entry.path().strip_prefix(root) {
-                all_paths.push(rel.to_string_lossy().to_string());
+                let rel = rel.to_string_lossy().to_string();
+                if glob_pattern.map_or(true, |g| glob_matches(g, &rel)) {
+                    all_paths.push(rel);
+                }
             }
         }
     }
@@ -367,6 +370,12 @@ pub fn search_files(
         if count > MAX_WALK_ENTRIES {
             break;
         }
+        if let Some(g) = glob_pattern {
+            let rel = entry.path().strip_prefix(root).unwrap_or(entry.path());
+            if !glob_matches(g, &rel.to_string_lossy()) {
+                continue;
+            }
+        }
         let text = match std::fs::read_to_string(entry.path()) {
             Ok(t) => t,
             Err(_) => continue,
@@ -395,6 +404,31 @@ pub fn search_files(
     }
 }
 
+/// `*` / `?` wildcard match on a relative path, like Python's `fnmatch`
+/// (`*` also spans `/`). Used only when ripgrep is unavailable.
+/// shortcut: no `[...]` classes or `**`; switch to the `globset` crate if needed.
+fn glob_matches(pattern: &str, path: &str) -> bool {
+    let (p, s): (Vec<char>, Vec<char>) = (pattern.chars().collect(), path.chars().collect());
+    let (mut pi, mut si, mut star, mut mark) = (0, 0, None, 0);
+    while si < s.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == s[si]) {
+            pi += 1;
+            si += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = si;
+            pi += 1;
+        } else if let Some(st) = star {
+            pi = st + 1;
+            mark += 1;
+            si = mark;
+        } else {
+            return false;
+        }
+    }
+    p[pi..].iter().all(|&c| c == '*')
+}
+
 fn which_rg() -> bool {
     Command::new("which")
         .arg("rg")
@@ -417,6 +451,37 @@ pub(crate) use self::resolve_path as resolve_workspace_path;
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn test_glob_matches() {
+        assert!(glob_matches("*.py", "foo.py"));
+        assert!(glob_matches("*.py", "sub/foo.py")); // like Python fnmatch: * spans /
+        assert!(!glob_matches("*.py", "bar.txt"));
+        assert!(glob_matches("data/?.csv", "data/a.csv"));
+        assert!(!glob_matches("data/?.csv", "data/ab.csv"));
+        assert!(glob_matches("*", ""));
+    }
+
+    // Without rg on PATH (as on CI) these exercise the walkdir fallback.
+    #[test]
+    fn test_list_files_respects_glob() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("foo.py"), "pass").unwrap();
+        std::fs::write(dir.path().join("bar.txt"), "text").unwrap();
+        let out = list_files(dir.path(), Some("*.py"), 100, 10).content;
+        assert!(out.contains("foo.py"));
+        assert!(!out.contains("bar.txt"), "glob ignored: {out}");
+    }
+
+    #[test]
+    fn test_search_files_respects_glob() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "SECRET").unwrap();
+        std::fs::write(dir.path().join("b.log"), "SECRET").unwrap();
+        let out = search_files(dir.path(), "SECRET", Some("*.txt"), 100, 10).content;
+        assert!(out.contains("a.txt"));
+        assert!(!out.contains("b.log"), "glob ignored: {out}");
+    }
 
     #[test]
     fn test_read_file_basic() {

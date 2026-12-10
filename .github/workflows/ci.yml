@@ -15,7 +15,7 @@ permissions:
 jobs:
   python:
     name: Python (agent + scripts)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       SKIP_LIVE_TESTS: "1" # no network-dependent tests in CI
     steps:
@@ -27,7 +27,7 @@ jobs:
 
   rust:
     name: Rust (op-core + op-tauri)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install Tauri system dependencies
@@ -44,7 +44,7 @@ jobs:
 
   frontend:
     name: Frontend (typecheck, unit, e2e)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: openplanter-desktop/frontend
