@@ -1,0 +1,64 @@
+{
+  "type": "architecture",
+  "title": "OpenPlanter: system map",
+  "subtitle": "Desktop app (Tauri) and the standalone Python CLI share providers and the wiki workspace",
+  "motion": "trace",
+  "groups": [{"id":"desk","label":"Desktop app (Tauri)"}],
+  "nodes": [
+    {"id":"ui","label":"Frontend","sub":"TS + Cytoscape","tag":"UI","row":0,"col":0,"group":"desk"},
+    {"id":"bridge","label":"op-tauri","sub":"commands + emitter","row":0,"col":1,"group":"desk"},
+    {
+      "id": "core",
+      "label": "op-core engine",
+      "sub": "Rust agent loop",
+      "focal": true,
+      "row": 0,
+      "col": 2,
+      "group": "desk"
+    },
+    {"id":"tools","label":"Workspace tools","sub":"files, shell, patch","row":1,"col":2,"group":"desk"},
+    {
+      "id": "sessions",
+      "label": "Session replay",
+      "sub": "JSONL per session",
+      "kind": "store",
+      "row": 1,
+      "col": 1,
+      "group": "desk"
+    },
+    {
+      "id": "llm",
+      "label": "LLM providers",
+      "sub": "Anthropic, OpenAI-compat",
+      "kind": "external",
+      "row": 0,
+      "col": 3
+    },
+    {"id":"web","label":"Web","sub":"Exa search, fetch","kind":"external","row":1,"col":3},
+    {"id":"wiki","label":"Wiki workspace","sub":"wiki/*.md + index.md","kind":"store","row":2,"col":2},
+    {"id":"py","label":"Python CLI agent","sub":"agent/, Textual TUI","kind":"optional","row":2,"col":0}
+  ],
+  "edges": [
+    ["ui","bridge","invoke","primary"],
+    {"from":"bridge","to":"ui","label":"agent:* events","kind":"async"},
+    ["bridge","core","solve","primary"],
+    ["core","llm","stream","primary"],
+    ["core","tools","execute"],
+    ["tools","web","search/fetch"],
+    ["tools","wiki","write"],
+    ["bridge","sessions","log"],
+    ["bridge","wiki","graph data"],
+    ["py","wiki","write"]
+  ],
+  "evidence": [
+    {"id":"ui","file":"openplanter-desktop/frontend/src/api/invoke.ts","line":14},
+    {"id":"bridge","file":"openplanter-desktop/crates/op-tauri/src/bridge.rs","line":26},
+    {"id":"core","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":223},
+    {"id":"llm","file":"openplanter-desktop/crates/op-core/src/builder.rs","line":202},
+    {"id":"tools","file":"openplanter-desktop/crates/op-core/src/tools/mod.rs","line":82},
+    {"id":"sessions","file":"openplanter-desktop/crates/op-tauri/src/commands/agent.rs","line":28},
+    {"id":"wiki","file":"openplanter-desktop/crates/op-tauri/src/commands/wiki.rs","line":654},
+    {"id":"py","file":"agent/engine.py","line":156}
+  ],
+  "caption": "Python CLI is a separate, older implementation (dashed); it also calls the LLM providers directly."
+}

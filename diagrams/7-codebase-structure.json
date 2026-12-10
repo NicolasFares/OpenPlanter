@@ -1,0 +1,72 @@
+{
+  "type": "tree",
+  "title": "How the codebase is structured",
+  "subtitle": "Top-level folders and what lives in each",
+  "dir": "LR",
+  "motion": "reveal",
+  "root": {
+    "label": "OpenPlanter/",
+    "sub": "repo root",
+    "children": [
+      {
+        "label": "openplanter-desktop/",
+        "sub": "Tauri 2 desktop app",
+        "tag": "MAIN",
+        "focal": true,
+        "children": [
+          {
+            "label": "crates/op-core/",
+            "sub": "Rust agent core",
+            "children": [
+              {"label":"engine/","sub":"solve loop, curator"},
+              {"label":"model/","sub":"Anthropic, OpenAI clients"},
+              {"label":"tools/","sub":"fs, shell, patch, web"},
+              {"label":"session/","sub":"replay log, settings"}
+            ]
+          },
+          {"label":"crates/op-tauri/","sub":"IPC commands + event bridge"},
+          {
+            "label": "frontend/",
+            "sub": "TypeScript UI (Vite)",
+            "children": [
+              {"label":"components/","sub":"chat, input, sidebar"},
+              {"label":"graph/","sub":"Cytoscape graph"},
+              {"label":"api/","sub":"invoke + event wrappers"}
+            ]
+          }
+        ]
+      },
+      {
+        "label": "agent/",
+        "sub": "Python CLI agent",
+        "children": [
+          {"label":"engine.py","sub":"recursive RLM engine"},
+          {"label":"tools.py","sub":"workspace tools"},
+          {"label":"tui.py, textual_tui.py","sub":"terminal UIs"}
+        ]
+      },
+      {
+        "label": "scripts/",
+        "sub": "public-data pipelines",
+        "children": [
+          {"label":"fetch_*.py","sub":"FEC, SEC, OFAC, … (14)"},
+          {"label":"entity_resolution.py","sub":"+ cross-link, timing"}
+        ]
+      },
+      {
+        "label": "wiki/",
+        "sub": "knowledge base the graph reads",
+        "children": [{"label":"index.md + 10 category dirs","sub":"corporate, sanctions, …"}]
+      },
+      {"label":"tests/","sub":"pytest for agent + scripts (45)"},
+      {"label":"root files","sub":"pyproject, Dockerfile, release CI","kind":"muted"}
+    ]
+  },
+  "evidence": [
+    {"id":"openplanter-desktop/","file":"openplanter-desktop/Cargo.toml"},
+    {"id":"agent/","file":"pyproject.toml"},
+    {"id":"wiki/","file":"wiki/index.md"},
+    {"id":"root files","file":".github/workflows/release.yml"}
+  ],
+  "caption": "The desktop app is what ships (release.yml builds it). The Python agent is a separate CLI; both write to wiki/, which drives the knowledge graph."
+}

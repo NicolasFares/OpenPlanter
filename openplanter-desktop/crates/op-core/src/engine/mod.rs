@@ -213,6 +213,12 @@ fn compact_messages(messages: &mut Vec<Message>, max_tokens: usize) {
     }
 }
 
+/// The recursive and acceptance-criteria sections teach `subtask()`/`execute()`,
+/// which this engine does not implement (Python-only), so they stay out.
+fn system_prompt(config: &AgentConfig) -> String {
+    build_system_prompt(false, false, config.demo)
+}
+
 /// Real solve flow with a multi-step agentic loop.
 ///
 /// Calls the model with tool definitions. If the model returns tool calls,
@@ -250,11 +256,7 @@ pub async fn solve(
     let tool_defs = build_tool_defs(&provider);
     let mut tools = WorkspaceTools::new(config);
 
-    let system_prompt = build_system_prompt(
-        config.recursive,
-        config.acceptance_criteria,
-        config.demo,
-    );
+    let system_prompt = system_prompt(config);
     let mut messages = vec![
         Message::System {
             content: system_prompt,
@@ -417,6 +419,23 @@ pub async fn solve(
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn test_system_prompt_only_names_available_tools() {
+        // Python-only tools: the desktop prompt must not tell the model to call them.
+        let missing = ["subtask", "execute", "list_artifacts", "read_artifact", "read_image", "repo_map"];
+        let available: Vec<String> = crate::tools::defs::to_anthropic_tools()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        let prompt = system_prompt(&AgentConfig::default());
+        for name in missing {
+            if available.iter().any(|a| a == name) {
+                continue; // ported: the prompt may mention it
+            }
+            assert!(!prompt.contains(&format!("{name}(")), "prompt advertises missing tool {name}()");
+        }
+    }
 
     #[derive(Debug, Clone)]
     #[allow(dead_code)]

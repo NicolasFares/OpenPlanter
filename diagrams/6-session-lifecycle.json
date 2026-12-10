@@ -1,0 +1,31 @@
+{
+  "type": "state",
+  "title": "Session lifecycle",
+  "subtitle": "One session directory: metadata.json + replay log + artifacts/",
+  "motion": "trace",
+  "nodes": [
+    {"id":"s","shape":"start","row":0,"col":0},
+    {"id":"created","label":"Created","sub":"turn_count 0","row":0,"col":1},
+    {"id":"running","label":"Running","sub":"engine::solve","row":0,"col":2},
+    {"id":"idle","label":"Idle","sub":"saved to disk","focal":true,"row":0,"col":3},
+    {"id":"inactive","label":"Inactive","sub":"another session open","kind":"muted","row":1,"col":3},
+    {"id":"e","shape":"end","row":1,"col":4}
+  ],
+  "edges": [
+    ["s","created","first msg / New / /new"],
+    ["created","running","solve [turn_count++]","primary"],
+    ["running","idle","complete / error / cancel","primary"],
+    ["idle","running","next message"],
+    ["running","running","submit → queued"],
+    ["idle","inactive","switch session"],
+    ["inactive","idle","resume + load history"],
+    ["inactive","e","delete (2 clicks)"]
+  ],
+  "evidence": [
+    {"id":"created","file":"openplanter-desktop/crates/op-tauri/src/commands/session.rs","line":50},
+    {"id":"running","file":"openplanter-desktop/crates/op-tauri/src/commands/agent.rs","line":11},
+    {"id":"inactive","file":"openplanter-desktop/frontend/src/components/App.ts","line":147},
+    {"id":"e","file":"openplanter-desktop/crates/op-tauri/src/commands/session.rs","line":117}
+  ],
+  "caption": "Created lazily on first message (InputBar.ts). Messages sent while running are queued and run when the run ends (complete or error). Deleting the current session opens a new one."
+}

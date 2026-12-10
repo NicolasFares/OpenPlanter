@@ -1,0 +1,44 @@
+{
+  "type": "sequence",
+  "title": "One solve request, end to end",
+  "subtitle": "Desktop app: prompt to answer and graph refresh",
+  "motion": "trace",
+  "numbered": true,
+  "participants": [
+    {"id":"ui","label":"Frontend","sub":"main.ts"},
+    {"id":"cmd","label":"op-tauri","sub":"solve cmd + emitter"},
+    {"id":"eng","label":"Engine","sub":"engine::solve","focal":true},
+    {"id":"llm","label":"LLM API","kind":"external"},
+    {"id":"tools","label":"Tools","sub":"WorkspaceTools"}
+  ],
+  "messages": [
+    ["ui","cmd","invoke solve(objective)","primary"],
+    ["cmd","cmd","log user msg to replay"],
+    ["cmd","eng","tokio::spawn solve","async"],
+    ["eng","llm","chat_stream(msgs, tools)","primary"],
+    ["llm","eng","text + tool-call deltas","reply"],
+    ["eng","ui","agent:delta","async"],
+    ["eng","tools","execute(name, args)"],
+    ["tools","eng","tool result","reply"],
+    ["eng","ui","agent:step","async"],
+    ["ui","cmd","get_graph_data"],
+    ["cmd","ui","nodes + edges","reply"],
+    ["eng","eng","spawn wiki curator","async"],
+    ["eng","llm","final turn (no tools)","primary"],
+    ["eng","ui","agent:complete","async"]
+  ],
+  "fragments": [{"kind":"loop","label":"until final answer or max_steps","from":3,"to":11}],
+  "notes": [
+    {
+      "at": 5,
+      "over": ["cmd","ui"],
+      "text": "Events pass through LoggingEmitter: replay log, then Tauri emit"
+    }
+  ],
+  "evidence": [
+    {"id":"ui","file":"openplanter-desktop/frontend/src/main.ts","line":89},
+    {"id":"cmd","file":"openplanter-desktop/crates/op-tauri/src/commands/agent.rs","line":11},
+    {"id":"eng","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":223},
+    {"id":"tools","file":"openplanter-desktop/crates/op-core/src/tools/mod.rs","line":82}
+  ]
+}

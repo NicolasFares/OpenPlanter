@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python (agent + scripts)
+    runs-on: ubuntu-24.04
+    env:
+      SKIP_LIVE_TESTS: "1" # no network-dependent tests in CI
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Test
+        # python -m puts the repo root on sys.path so tests can import scripts/
+        run: uv run --python 3.12 --extra textual --extra dev python -m pytest -q --ignore=tests/test_integration_live.py
+
+  rust:
+    name: Rust (op-core + op-tauri)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: openplanter-desktop
+      - name: Test
+        working-directory: openplanter-desktop
+        run: cargo test --workspace --locked
+
+  frontend:
+    name: Frontend (typecheck, unit, e2e)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: openplanter-desktop/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: openplanter-desktop/frontend/package-lock.json
+      - run: npm ci
+      - name: Typecheck + build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E (mocked Tauri IPC)
+        run: npm run test:e2e -- --project chromium
+      - name: Upload e2e screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: openplanter-desktop/frontend/e2e/screenshots
+          retention-days: 7

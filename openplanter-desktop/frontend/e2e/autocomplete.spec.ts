@@ -130,15 +130,13 @@ test.describe("Autocomplete", () => {
     const val = await textarea.inputValue();
     expect(val).toBe("/model ");
 
-    // Popup should show model subcommands
+    // Popup should show model subcommands. It was already visible (showing
+    // "/model") and refreshes in a setTimeout, so use retrying assertions.
     const popup = page.locator(".autocomplete-popup");
-    await expect(popup).toBeVisible();
-
-    const values = await popup
-      .locator(".autocomplete-value")
-      .allTextContents();
-    expect(values).toContain("list");
-    expect(values).toContain("opus");
+    const value = (text: string) =>
+      popup.locator(".autocomplete-value", { hasText: new RegExp(`^${text}$`) });
+    await expect(value("list")).toBeVisible();
+    await expect(value("opus")).toBeVisible();
 
     await page.screenshot({
       path: "e2e/screenshots/42-autocomplete-model-children.png",

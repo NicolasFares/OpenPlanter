@@ -18,6 +18,11 @@ dependencies = [
 textual = [
     "textual>=0.89",
     "networkx>=3.2",
+    "numpy",  # networkx layout imports it; wiki_graph tests fail without it
+]
+dev = [
+    "pytest",
+    "pytest-asyncio",  # test_textual_tui uses @pytest.mark.asyncio
 ]
 
 [project.scripts]
