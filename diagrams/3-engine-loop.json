@@ -1,0 +1,52 @@
+{
+  "type": "flowchart",
+  "title": "Engine loop (op-core)",
+  "subtitle": "engine::solve, the desktop agent's step loop",
+  "motion": "trace",
+  "nodes": [
+    {"id":"start","label":"solve(objective)","shape":"terminal","row":0,"col":1},
+    {"id":"build","label":"Build model + tools","sub":"build_model, prompt","row":1,"col":1},
+    {"id":"cancel","label":"Cancelled?","shape":"decision","row":2,"col":1},
+    {
+      "id": "call",
+      "label": "Stream model turn",
+      "sub": "compact, drain curator",
+      "focal": true,
+      "row": 3,
+      "col": 1
+    },
+    {"id":"hastools","label":"Tool calls?","shape":"decision","row":4,"col":1},
+    {"id":"exec","label":"Run tools, emit step","sub":"then spawn curator","row":5,"col":1},
+    {"id":"budget","label":"Steps left?","shape":"decision","row":6,"col":1},
+    {"id":"done","label":"emit complete","shape":"terminal","row":4,"col":2},
+    {
+      "id": "fail",
+      "label": "emit error",
+      "sub": "cancelled / budget",
+      "shape": "terminal",
+      "kind": "muted",
+      "row": 2,
+      "col": 2
+    }
+  ],
+  "edges": [
+    ["start","build","","primary"],
+    ["build","cancel","","primary"],
+    ["cancel","call","no","primary"],
+    ["cancel","fail","yes"],
+    ["call","hastools","","primary"],
+    ["hastools","done","no","primary"],
+    ["hastools","exec","yes"],
+    ["exec","budget"],
+    ["budget","cancel","yes"],
+    ["budget","fail","no"]
+  ],
+  "evidence": [
+    {"id":"build","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":238},
+    {"id":"call","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":289},
+    {"id":"done","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":317},
+    {"id":"exec","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":333},
+    {"id":"fail","file":"openplanter-desktop/crates/op-core/src/engine/mod.rs","line":389}
+  ],
+  "caption": "demo mode short-circuits to demo_solve. Python's RLMEngine adds recursive subtask/execute and an acceptance-criteria judge; the Rust loop does not call them."
+}
